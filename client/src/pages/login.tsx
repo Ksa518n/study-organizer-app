@@ -11,27 +11,31 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { BookOpen, Loader2, Mail, Chrome } from "lucide-react";
+import { BookOpen, Loader2, Mail, Shield } from "lucide-react";
 import { SiGoogle } from "react-icons/si";
+import { OTPInput } from "@/components/OTPInput";
 
 const loginSchema = z.object({
   email: z.string().email("البريد الإلكتروني غير صحيح"),
   password: z.string().min(6, "كلمة المرور يجب أن تكون 6 أحرف على الأقل"),
 });
 
-const magicLinkSchema = z.object({
+const otpEmailSchema = z.object({
   email: z.string().email("البريد الإلكتروني غير صحيح"),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
-type MagicLinkForm = z.infer<typeof magicLinkSchema>;
+type OTPEmailForm = z.infer<typeof otpEmailSchema>;
 
 export default function Login() {
   const [, setLocation] = useLocation();
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingMagicLink, setIsLoadingMagicLink] = useState(false);
+  const [isLoadingOTP, setIsLoadingOTP] = useState(false);
+  const [isVerifyingOTP, setIsVerifyingOTP] = useState(false);
   const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpError, setOtpError] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<LoginForm>({
@@ -42,8 +46,8 @@ export default function Login() {
     },
   });
 
-  const magicLinkForm = useForm<MagicLinkForm>({
-    resolver: zodResolver(magicLinkSchema),
+  const otpEmailForm = useForm<OTPEmailForm>({
+    resolver: zodResolver(otpEmailSchema),
     defaultValues: {
       email: "",
     },
@@ -86,29 +90,32 @@ export default function Login() {
     }
   };
 
-  const onMagicLinkSubmit = async (data: MagicLinkForm) => {
-    setIsLoadingMagicLink(true);
+  const onOTPEmailSubmit = async (data: OTPEmailForm) => {
+    setIsLoadingOTP(true);
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: data.email,
         options: {
-          emailRedirectTo: `${window.location.origin}/`,
+          shouldCreateUser: false,
         },
       });
 
       if (error) {
         toast({
-          title: "خطأ في إرسال الرابط",
-          description: error.message,
+          title: "خطأ في إرسال الرمز",
+          description: error.message === "User not found" 
+            ? "لا يوجد حساب بهذا البريد الإلكتروني" 
+            : error.message,
           variant: "destructive",
         });
         return;
       }
 
-      setMagicLinkSent(true);
+      setOtpEmail(data.email);
+      setOtpSent(true);
       toast({
-        title: "تم إرسال الرابط السحري",
-        description: "تحقق من بريدك الإلكتروني للدخول إلى حسابك.",
+        title: "تم إرسال رمز التحقق",
+        description: "تحقق من بريدك الإلكتروني وأدخل الرمز المكون من 6 أرقام.",
       });
     } catch (error: any) {
       toast({
@@ -117,7 +124,48 @@ export default function Login() {
         variant: "destructive",
       });
     } finally {
-      setIsLoadingMagicLink(false);
+      setIsLoadingOTP(false);
+    }
+  };
+
+  const handleOTPVerify = async (otp: string) => {
+    setIsVerifyingOTP(true);
+    setOtpError(false);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: otpEmail,
+        token: otp,
+        type: 'email',
+      });
+
+      if (error) {
+        setOtpError(true);
+        toast({
+          title: "رمز غير صحيح",
+          description: error.message === "Token has expired or is invalid" 
+            ? "الرمز منتهي الصلاحية أو غير صحيح. حاول مرة أخرى." 
+            : error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (data.session) {
+        toast({
+          title: "تم تسجيل الدخول بنجاح",
+          description: "مرحباً بك!",
+        });
+        setLocation("/");
+      }
+    } catch (error: any) {
+      setOtpError(true);
+      toast({
+        title: "خطأ",
+        description: "حدث خطأ غير متوقع. حاول مرة أخرى.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsVerifyingOTP(false);
     }
   };
 
@@ -198,7 +246,7 @@ export default function Login() {
               <Tabs defaultValue="password" className="w-full">
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="password" data-testid="tab-password">كلمة المرور</TabsTrigger>
-                  <TabsTrigger value="magic-link" data-testid="tab-magic-link">رابط سحري</TabsTrigger>
+                  <TabsTrigger value="otp" data-testid="tab-otp">رمز التحقق</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="password" className="space-y-4">
@@ -261,12 +309,12 @@ export default function Login() {
                   </Form>
                 </TabsContent>
 
-                <TabsContent value="magic-link" className="space-y-4">
-                  {!magicLinkSent ? (
-                    <Form {...magicLinkForm}>
-                      <form onSubmit={magicLinkForm.handleSubmit(onMagicLinkSubmit)} className="space-y-4">
+                <TabsContent value="otp" className="space-y-4">
+                  {!otpSent ? (
+                    <Form {...otpEmailForm}>
+                      <form onSubmit={otpEmailForm.handleSubmit(onOTPEmailSubmit)} className="space-y-4">
                         <FormField
-                          control={magicLinkForm.control}
+                          control={otpEmailForm.control}
                           name="email"
                           render={({ field }) => (
                             <FormItem>
@@ -275,7 +323,7 @@ export default function Login() {
                                 <Input
                                   type="email"
                                   placeholder="example@email.com"
-                                  data-testid="input-magic-link-email"
+                                  data-testid="input-otp-email"
                                   {...field}
                                 />
                               </FormControl>
@@ -284,41 +332,69 @@ export default function Login() {
                           )}
                         />
                         <p className="text-sm text-muted-foreground">
-                          سنرسل لك رابطاً للدخول مباشرة بدون كلمة مرور
+                          سنرسل لك رمزاً مكوناً من 6 أرقام للتحقق من هويتك
                         </p>
-                        <Button type="submit" className="w-full gap-2" disabled={isLoadingMagicLink} data-testid="button-magic-link">
-                          {isLoadingMagicLink ? (
+                        <Button type="submit" className="w-full gap-2" disabled={isLoadingOTP} data-testid="button-send-otp">
+                          {isLoadingOTP ? (
                             <>
                               <Loader2 className="h-4 w-4 animate-spin" />
                               جاري الإرسال...
                             </>
                           ) : (
                             <>
-                              <Mail className="h-4 w-4" />
-                              إرسال الرابط السحري
+                              <Shield className="h-4 w-4" />
+                              إرسال رمز التحقق
                             </>
                           )}
                         </Button>
                       </form>
                     </Form>
                   ) : (
-                    <div className="text-center py-6 space-y-4">
-                      <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-500/10 mb-2">
-                        <Mail className="w-8 h-8 text-green-500" />
+                    <div className="text-center py-6 space-y-6">
+                      <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-2">
+                        <Shield className="w-8 h-8 text-primary" />
                       </div>
                       <div className="space-y-2">
-                        <p className="font-medium">تم إرسال الرابط!</p>
+                        <p className="font-medium text-lg">أدخل رمز التحقق</p>
                         <p className="text-sm text-muted-foreground">
-                          تحقق من بريدك الإلكتروني واضغط على الرابط للدخول
+                          تم إرسال رمز مكون من 6 أرقام إلى<br />
+                          <span className="font-medium text-foreground">{otpEmail}</span>
                         </p>
                       </div>
-                      <Button
-                        variant="outline"
-                        onClick={() => setMagicLinkSent(false)}
-                        data-testid="button-send-another"
-                      >
-                        إرسال رابط آخر
-                      </Button>
+                      <div className="py-4">
+                        <OTPInput
+                          length={6}
+                          onComplete={handleOTPVerify}
+                          disabled={isVerifyingOTP}
+                          error={otpError}
+                        />
+                      </div>
+                      {isVerifyingOTP && (
+                        <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>جاري التحقق من الرمز...</span>
+                        </div>
+                      )}
+                      <div className="flex flex-col gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setOtpSent(false);
+                            setOtpError(false);
+                          }}
+                          data-testid="button-change-email"
+                        >
+                          تغيير البريد الإلكتروني
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => onOTPEmailSubmit({ email: otpEmail })}
+                          disabled={isLoadingOTP}
+                          data-testid="button-resend-otp"
+                        >
+                          إعادة إرسال الرمز
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </TabsContent>
