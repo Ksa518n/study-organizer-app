@@ -41,37 +41,43 @@ export default function HomePage() {
         </p>
       </div>
 
-      <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 max-w-4xl">
-        <Card className="hover-elevate">
-          <CardContent className="flex flex-col items-center justify-center p-8 aspect-square">
-            <div className="p-4 rounded-lg bg-primary/10 mb-4">
-              <BookOpen className="w-8 h-8 text-primary" />
-            </div>
-            <p className="text-5xl font-bold mb-2" data-testid="stat-subjects">{stats.subjects}</p>
-            <p className="text-base text-muted-foreground">المواد الدراسية</p>
-          </CardContent>
-        </Card>
+      <Card className="max-w-4xl mx-auto">
+        <CardContent className="p-6">
+          <div className="overflow-x-auto pb-2">
+            <div className="flex gap-6 min-w-min">
+              <Card className="hover-elevate flex-shrink-0">
+                <CardContent className="flex flex-col items-center justify-center p-8 w-[200px] h-[200px]">
+                  <div className="p-4 rounded-lg bg-primary/10 mb-4">
+                    <BookOpen className="w-8 h-8 text-primary" />
+                  </div>
+                  <p className="text-5xl font-bold mb-2" data-testid="stat-subjects">{stats.subjects}</p>
+                  <p className="text-base text-muted-foreground">المواد الدراسية</p>
+                </CardContent>
+              </Card>
 
-        <Card className="hover-elevate">
-          <CardContent className="flex flex-col items-center justify-center p-8 aspect-square">
-            <div className="p-4 rounded-lg bg-destructive/10 mb-4">
-              <CheckSquare className="w-8 h-8 text-destructive" />
-            </div>
-            <p className="text-5xl font-bold mb-2" data-testid="stat-tasks">{stats.pendingTasks}</p>
-            <p className="text-base text-muted-foreground">المهام المعلقة</p>
-          </CardContent>
-        </Card>
+              <Card className="hover-elevate flex-shrink-0">
+                <CardContent className="flex flex-col items-center justify-center p-8 w-[200px] h-[200px]">
+                  <div className="p-4 rounded-lg bg-destructive/10 mb-4">
+                    <CheckSquare className="w-8 h-8 text-destructive" />
+                  </div>
+                  <p className="text-5xl font-bold mb-2" data-testid="stat-tasks">{stats.pendingTasks}</p>
+                  <p className="text-base text-muted-foreground">المهام المعلقة</p>
+                </CardContent>
+              </Card>
 
-        <Card className="hover-elevate">
-          <CardContent className="flex flex-col items-center justify-center p-8 aspect-square">
-            <div className="p-4 rounded-lg bg-accent mb-4">
-              <FileText className="w-8 h-8 text-accent-foreground" />
+              <Card className="hover-elevate flex-shrink-0">
+                <CardContent className="flex flex-col items-center justify-center p-8 w-[200px] h-[200px]">
+                  <div className="p-4 rounded-lg bg-accent mb-4">
+                    <FileText className="w-8 h-8 text-accent-foreground" />
+                  </div>
+                  <p className="text-5xl font-bold mb-2" data-testid="stat-files">{stats.files}</p>
+                  <p className="text-base text-muted-foreground">الملفات</p>
+                </CardContent>
+              </Card>
             </div>
-            <p className="text-5xl font-bold mb-2" data-testid="stat-files">{stats.files}</p>
-            <p className="text-base text-muted-foreground">الملفات</p>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
