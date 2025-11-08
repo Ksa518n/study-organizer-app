@@ -16,6 +16,7 @@ import LoginPage from "@/pages/login";
 import SignupPage from "@/pages/signup";
 import ForgotPasswordPage from "@/pages/forgot-password";
 import ResetPasswordPage from "@/pages/reset-password";
+import EmailConfirmationPage from "@/pages/email-confirmation";
 import NotFound from "@/pages/not-found";
 
 function ProtectedPages() {
@@ -48,8 +49,9 @@ function ProtectedPages() {
 
 function AuthRouter() {
   const { user, loading } = useAuth();
+  const isConfirmationPage = window.location.pathname === '/email-confirmation' || window.location.hash.includes('type=');
 
-  if (loading) {
+  if (loading && !isConfirmationPage) {
     return (
       <div className="flex items-center justify-center h-screen">
         <span className="text-muted-foreground">جاري التحميل...</span>
@@ -57,13 +59,14 @@ function AuthRouter() {
     );
   }
 
-  if (!user) {
+  if (!user || isConfirmationPage) {
     return (
       <Switch>
         <Route path="/login" component={LoginPage} />
         <Route path="/signup" component={SignupPage} />
         <Route path="/forgot-password" component={ForgotPasswordPage} />
         <Route path="/reset-password" component={ResetPasswordPage} />
+        <Route path="/email-confirmation" component={EmailConfirmationPage} />
         <Route component={LoginPage} />
       </Switch>
     );

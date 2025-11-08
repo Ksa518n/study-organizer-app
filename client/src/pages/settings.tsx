@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { User, Lock, LogOut, Loader2 } from "lucide-react";
+import { User, Lock, LogOut, Loader2, Mail, CheckCircle, XCircle, RefreshCw, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Separator } from "@/components/ui/separator";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabaseClient";
@@ -35,6 +37,14 @@ export default function SettingsPage() {
   const [, setLocation] = useLocation();
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [isResendingEmail, setIsResendingEmail] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setEmailVerified(user.email_confirmed_at !== null);
+    }
+  }, [user]);
 
   const profileForm = useForm<ProfileForm>({
     resolver: zodResolver(profileSchema),
@@ -127,6 +137,40 @@ export default function SettingsPage() {
     setLocation("/login");
   };
 
+  const handleResendVerificationEmail = async () => {
+    if (!user?.email) return;
+    
+    setIsResendingEmail(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: user.email,
+      });
+
+      if (error) {
+        toast({
+          title: "خطأ في إرسال البريد",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({
+        title: "تم إرسال البريد بنجاح",
+        description: "تحقق من صندوق الوارد الخاص بك.",
+      });
+    } catch (error: any) {
+      toast({
+        title: "خطأ",
+        description: "حدث خطأ غير متوقع. حاول مرة أخرى.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsResendingEmail(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -138,6 +182,85 @@ export default function SettingsPage() {
       </div>
 
       <div className="grid gap-6 max-w-2xl">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-primary" />
+                <CardTitle>حالة الحساب</CardTitle>
+              </div>
+            </div>
+            <CardDescription>
+              معلومات عن حالة التحقق من حسابك
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between p-4 rounded-md border">
+              <div className="flex items-center gap-3">
+                <Mail className="w-5 h-5 text-muted-foreground" />
+                <div>
+                  <p className="font-medium">البريد الإلكتروني</p>
+                  <p className="text-sm text-muted-foreground">{user?.email}</p>
+                </div>
+              </div>
+              {emailVerified ? (
+                <Badge variant="default" className="gap-1" data-testid="badge-email-verified">
+                  <CheckCircle className="w-3 h-3" />
+                  تم التحقق
+                </Badge>
+              ) : (
+                <Badge variant="destructive" className="gap-1" data-testid="badge-email-not-verified">
+                  <XCircle className="w-3 h-3" />
+                  غير مفعّل
+                </Badge>
+              )}
+            </div>
+
+            {!emailVerified && (
+              <Alert>
+                <Mail className="h-4 w-4" />
+                <AlertDescription className="flex items-center justify-between gap-4">
+                  <span>يرجى تفعيل بريدك الإلكتروني لاستخدام جميع الميزات</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResendVerificationEmail}
+                    disabled={isResendingEmail}
+                    data-testid="button-resend-verification"
+                  >
+                    {isResendingEmail ? (
+                      <>
+                        <Loader2 className="ml-2 h-3 w-3 animate-spin" />
+                        جاري الإرسال...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="ml-2 h-3 w-3" />
+                        إعادة إرسال
+                      </>
+                    )}
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <div className="grid grid-cols-2 gap-4 pt-2">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-muted-foreground">تاريخ الانضمام</p>
+                <p className="text-sm" data-testid="text-created-at">
+                  {user?.created_at ? new Date(user.created_at).toLocaleDateString('ar-SA') : '-'}
+                </p>
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-muted-foreground">آخر تسجيل دخول</p>
+                <p className="text-sm" data-testid="text-last-sign-in">
+                  {user?.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleDateString('ar-SA') : '-'}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">

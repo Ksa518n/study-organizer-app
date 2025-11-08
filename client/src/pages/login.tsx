@@ -8,19 +8,30 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { BookOpen, Loader2 } from "lucide-react";
+import { BookOpen, Loader2, Mail, Chrome } from "lucide-react";
+import { SiGoogle } from "react-icons/si";
 
 const loginSchema = z.object({
   email: z.string().email("البريد الإلكتروني غير صحيح"),
   password: z.string().min(6, "كلمة المرور يجب أن تكون 6 أحرف على الأقل"),
 });
 
+const magicLinkSchema = z.object({
+  email: z.string().email("البريد الإلكتروني غير صحيح"),
+});
+
 type LoginForm = z.infer<typeof loginSchema>;
+type MagicLinkForm = z.infer<typeof magicLinkSchema>;
 
 export default function Login() {
   const [, setLocation] = useLocation();
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMagicLink, setIsLoadingMagicLink] = useState(false);
+  const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
+  const [magicLinkSent, setMagicLinkSent] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<LoginForm>({
@@ -28,6 +39,13 @@ export default function Login() {
     defaultValues: {
       email: "",
       password: "",
+    },
+  });
+
+  const magicLinkForm = useForm<MagicLinkForm>({
+    resolver: zodResolver(magicLinkSchema),
+    defaultValues: {
+      email: "",
     },
   });
 
@@ -68,6 +86,73 @@ export default function Login() {
     }
   };
 
+  const onMagicLinkSubmit = async (data: MagicLinkForm) => {
+    setIsLoadingMagicLink(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: data.email,
+        options: {
+          emailRedirectTo: `${window.location.origin}/`,
+        },
+      });
+
+      if (error) {
+        toast({
+          title: "خطأ في إرسال الرابط",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setMagicLinkSent(true);
+      toast({
+        title: "تم إرسال الرابط السحري",
+        description: "تحقق من بريدك الإلكتروني للدخول إلى حسابك.",
+      });
+    } catch (error: any) {
+      toast({
+        title: "خطأ",
+        description: "حدث خطأ غير متوقع. حاول مرة أخرى.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoadingMagicLink(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsLoadingGoogle(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/`,
+        },
+      });
+
+      if (error) {
+        toast({
+          title: "خطأ في تسجيل الدخول",
+          description: error.message === "Popup window closed" 
+            ? "تم إغلاق نافذة تسجيل الدخول. حاول مرة أخرى."
+            : error.message,
+          variant: "destructive",
+        });
+        setIsLoadingGoogle(false);
+        return;
+      }
+
+    } catch (error: any) {
+      toast({
+        title: "خطأ",
+        description: "حدث خطأ غير متوقع. حاول مرة أخرى.",
+        variant: "destructive",
+      });
+      setIsLoadingGoogle(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-accent/5 p-4">
       <div className="w-full max-w-md">
@@ -82,66 +167,163 @@ export default function Login() {
         <Card>
           <CardHeader>
             <CardTitle className="text-2xl">تسجيل الدخول</CardTitle>
-            <CardDescription>أدخل بياناتك للوصول إلى حسابك</CardDescription>
+            <CardDescription>اختر طريقة تسجيل الدخول المفضلة لديك</CardDescription>
           </CardHeader>
           <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>البريد الإلكتروني</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="email"
-                          placeholder="example@email.com"
-                          data-testid="input-email"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="password"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>كلمة المرور</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="password"
-                          placeholder="••••••••"
-                          data-testid="input-password"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <div className="text-left">
-                  <Link href="/forgot-password">
-                    <span className="text-sm text-primary hover:underline cursor-pointer" data-testid="link-forgot-password">
-                      نسيت كلمة المرور؟
-                    </span>
-                  </Link>
+            <div className="space-y-4">
+              <Button
+                variant="outline"
+                className="w-full gap-2"
+                onClick={handleGoogleSignIn}
+                disabled={isLoadingGoogle}
+                data-testid="button-google-signin"
+              >
+                {isLoadingGoogle ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <SiGoogle className="h-4 w-4" />
+                )}
+                تسجيل الدخول باستخدام Google
+              </Button>
+
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <Separator />
                 </div>
-                <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-login">
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="ml-2 h-4 w-4 animate-spin" />
-                      جاري تسجيل الدخول...
-                    </>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">أو</span>
+                </div>
+              </div>
+
+              <Tabs defaultValue="password" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="password" data-testid="tab-password">كلمة المرور</TabsTrigger>
+                  <TabsTrigger value="magic-link" data-testid="tab-magic-link">رابط سحري</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="password" className="space-y-4">
+                  <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                      <FormField
+                        control={form.control}
+                        name="email"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>البريد الإلكتروني</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="email"
+                                placeholder="example@email.com"
+                                data-testid="input-email"
+                                {...field}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="password"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>كلمة المرور</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="password"
+                                placeholder="••••••••"
+                                data-testid="input-password"
+                                {...field}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <div className="text-left">
+                        <Link href="/forgot-password">
+                          <span className="text-sm text-primary hover:underline cursor-pointer" data-testid="link-forgot-password">
+                            نسيت كلمة المرور؟
+                          </span>
+                        </Link>
+                      </div>
+                      <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-login">
+                        {isLoading ? (
+                          <>
+                            <Loader2 className="ml-2 h-4 w-4 animate-spin" />
+                            جاري تسجيل الدخول...
+                          </>
+                        ) : (
+                          "تسجيل الدخول"
+                        )}
+                      </Button>
+                    </form>
+                  </Form>
+                </TabsContent>
+
+                <TabsContent value="magic-link" className="space-y-4">
+                  {!magicLinkSent ? (
+                    <Form {...magicLinkForm}>
+                      <form onSubmit={magicLinkForm.handleSubmit(onMagicLinkSubmit)} className="space-y-4">
+                        <FormField
+                          control={magicLinkForm.control}
+                          name="email"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>البريد الإلكتروني</FormLabel>
+                              <FormControl>
+                                <Input
+                                  type="email"
+                                  placeholder="example@email.com"
+                                  data-testid="input-magic-link-email"
+                                  {...field}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <p className="text-sm text-muted-foreground">
+                          سنرسل لك رابطاً للدخول مباشرة بدون كلمة مرور
+                        </p>
+                        <Button type="submit" className="w-full gap-2" disabled={isLoadingMagicLink} data-testid="button-magic-link">
+                          {isLoadingMagicLink ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              جاري الإرسال...
+                            </>
+                          ) : (
+                            <>
+                              <Mail className="h-4 w-4" />
+                              إرسال الرابط السحري
+                            </>
+                          )}
+                        </Button>
+                      </form>
+                    </Form>
                   ) : (
-                    "تسجيل الدخول"
+                    <div className="text-center py-6 space-y-4">
+                      <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-500/10 mb-2">
+                        <Mail className="w-8 h-8 text-green-500" />
+                      </div>
+                      <div className="space-y-2">
+                        <p className="font-medium">تم إرسال الرابط!</p>
+                        <p className="text-sm text-muted-foreground">
+                          تحقق من بريدك الإلكتروني واضغط على الرابط للدخول
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        onClick={() => setMagicLinkSent(false)}
+                        data-testid="button-send-another"
+                      >
+                        إرسال رابط آخر
+                      </Button>
+                    </div>
                   )}
-                </Button>
-              </form>
-            </Form>
+                </TabsContent>
+              </Tabs>
+            </div>
           </CardContent>
           <CardFooter className="flex flex-col space-y-4">
             <div className="text-sm text-center text-muted-foreground">
